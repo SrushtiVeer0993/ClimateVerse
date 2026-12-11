@@ -1,0 +1,52 @@
+services:
+  backend:
+    build:
+      context: ./backend
+    container_name: climateverse-backend
+    ports:
+      - "8001:8000"
+    environment:
+      - DEMO_MODE=${DEMO_MODE:-false}
+      - DATABASE_URL=sqlite:////app/data/climateverse.db
+      - JWT_SECRET=${JWT_SECRET:-climateverse-demo-secret-change-in-production}
+      # Ollama runs on the host, outside this container. `localhost` here would
+      # point back to the backend container itself.
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL_DOCKER:-http://host.docker.internal:11434}
+      - OLLAMA_MODEL=${OLLAMA_MODEL:-qwen2.5:3b}
+      - OLLAMA_TIMEOUT_SECONDS=${OLLAMA_TIMEOUT_SECONDS:-120}
+      - OLLAMA_MAX_ATTEMPTS=${OLLAMA_MAX_ATTEMPTS:-2}
+      - OLLAMA_MAX_CONCURRENCY=${OLLAMA_MAX_CONCURRENCY:-1}
+      - OLLAMA_NUM_PREDICT=${OLLAMA_NUM_PREDICT:-512}
+      - OLLAMA_SYNTHESIS_NUM_PREDICT=${OLLAMA_SYNTHESIS_NUM_PREDICT:-768}
+      - OLLAMA_DEBATE_TIMEOUT_SECONDS=${OLLAMA_DEBATE_TIMEOUT_SECONDS:-240}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-3.8-flash}
+    volumes:
+      - climateverse_data:/app/data
+      - climateverse_reports:/app/generated_reports
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8001
+    container_name: climateverse-frontend
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8001
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  climateverse_data:
+  climateverse_reports:

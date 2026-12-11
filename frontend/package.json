@@ -1,0 +1,39 @@
+{
+  "name": "climateverse-frontend",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p 3000",
+    "lint": "next lint",
+    "test:future-city": "node --test lib/futureCity.test.cjs"
+  },
+  "dependencies": {
+    "@react-three/drei": "9.99.0",
+    "@react-three/fiber": "8.15.19",
+    "@react-three/postprocessing": "2.16.2",
+    "@tanstack/react-query": "5.56.2",
+    "@types/leaflet": "1.9.12",
+    "@types/node": "20.14.0",
+    "@types/react": "18.3.3",
+    "@types/react-dom": "18.3.0",
+    "autoprefixer": "10.4.20",
+    "axios": "1.7.7",
+    "clsx": "2.1.1",
+    "framer-motion": "11.5.4",
+    "gsap": "3.12.5",
+    "leaflet": "1.9.4",
+    "lucide-react": "0.436.0",
+    "next": "14.2.15",
+    "postcss": "8.4.41",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "react-leaflet": "4.2.1",
+    "recharts": "2.12.7",
+    "tailwindcss": "3.4.10",
+    "three": "0.160.0",
+    "typescript": "5.5.4",
+    "zustand": "4.5.5"
+  }
+}

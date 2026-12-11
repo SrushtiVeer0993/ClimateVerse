@@ -1,0 +1,30 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.db
+.pytest_cache/
+
+# Node
+node_modules/
+.next/
+out/
+
+# Env
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Generated
+generated_reports/
+backend/data/geography-cache/
+.env
+.env.*
+node_modules/
+dist/
+build/
+__pycache__/
+*.py[cod]
+.DS_Store
