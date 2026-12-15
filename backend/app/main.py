@@ -13,7 +13,7 @@ from app.routers import impact_tradeoff_v2
 from app.routers import scenarios_v2
 from app.routers import policies_v2
 from app.routers import simulations_v2
-from app.routers.misc import disasters_router, employment_router, economy_router, citizen_router, reports_router
+from app.routers.misc import employment_router, economy_router, citizen_router, reports_router
 
 app = FastAPI(
     title="ClimateVerse API",
@@ -71,6 +71,7 @@ def config():
         "local_model": ollama_model(),
         "local_model_connected": local_model_connected,
         "local_model_error": local_model_error,
+        "copilot_ollama_enabled": settings.COPILOT_USE_OLLAMA,
     }
 
 
@@ -92,7 +93,6 @@ app.include_router(impact_tradeoff_v2.router)
 app.include_router(scenarios_v2.router)
 app.include_router(policies_v2.router)
 app.include_router(simulations_v2.router)
-app.include_router(disasters_router)
 app.include_router(employment_router)
 app.include_router(economy_router)
 app.include_router(citizen_router)

@@ -8,10 +8,10 @@ impact across the available policy years, watch specialist AI agents debate
 trade-offs, and explore Pune's modeled future in an interactive 3D view built
 from open geographic data.
 
-> **Copilot and planning use local Ollama. Debate reviews use Gemini and require a Gemini API key.**
+> **Climate-planning Copilot and Debate use fast deterministic responses by default. Set `COPILOT_USE_OLLAMA=true` for Copilot or `DEBATE_USE_OLLAMA=true` for slower local Ollama/Qwen reviews.**
 > ClimateVerse ships with a complete synthetic ("DEMO DATA") dataset for
 > Pune, Maharashtra, and deterministic rule-based planning. Debate reviews
-> are unavailable until Gemini is configured.
+> use deterministic, evidence-based review by default; local Ollama is opt-in.
 
 ---
 
@@ -72,7 +72,7 @@ python -m venv .venv
 .venv\Scripts\activate          # Windows
 # source .venv/bin/activate     # macOS/Linux
 pip install -r requirements.txt
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 
 # Frontend (new terminal)
 cd frontend
@@ -219,14 +219,15 @@ year, the geographic scene remains unchanged and the UI says why.
 
 - All city data (Pune) is **clearly-labeled synthetic DEMO DATA** — you'll
   see a "● DEMO DATA" badge throughout the UI.
-- The Copilot and policy explanations use local Ollama. Debate specialist reviews use Gemini.
-- If Ollama is unavailable, built-in climate parsing and policy explanations remain available.
+- Climate-planning Copilot uses its built-in deterministic helper by default for fast responses. Set `COPILOT_USE_OLLAMA=true` to enable Ollama for Copilot parsing and general chat.
+- Policy explanations retain Ollama integration. Debate uses its fast evidence-based fallback by default; set `DEBATE_USE_OLLAMA=true` to enable local Ollama specialist reviews.
 
 ### Local AI model
 
-ClimateVerse uses Ollama on your computer for Copilot replies, policy
-explanations. Install Ollama, start it, and download the configured model once.
-Debate specialist reviews use Gemini and require `GEMINI_API_KEY` in `.env`.
+ClimateVerse can use Ollama on your computer for Copilot parsing (when opted
+in), policy explanations, and Debate specialist reviews (when opted in). Install Ollama, start
+it, and download the configured model once. Copilot fallback responses do not
+need a running model.
 
 
 ---
@@ -248,7 +249,6 @@ POST /api/simulation/run           GET  /api/simulation/{id}     GET /api/simula
 POST /api/agents/run               POST /api/debate/run          GET /api/debate/{id}
 GET  /api/dashboard/{scenario_id}
 GET  /api/digital-twin/{city_id}?year=2040
-POST /api/disasters/simulate       GET  /api/disasters/city/{city_id}
 POST /api/employment/analyze
 POST /api/economy/analyze
 POST /api/citizen/analyze
@@ -269,7 +269,9 @@ safe default — you do not need to create a `.env` file to run ClimateVerse.
 | `DATABASE_URL` | `sqlite:///./climateverse.db` | Database connection string |
 | `JWT_SECRET` | demo value | JWT signing secret (change for real deployments) |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Address of Ollama running on your computer |
-| `OLLAMA_MODEL` | `qwen2.5:3b` | Local model used by Copilot, policy explanations, and Debate |
+| `OLLAMA_MODEL` | `qwen2.5:3b` | Local model used by policy explanations and Debate; also Copilot when opted in |
+| `COPILOT_USE_OLLAMA` | `false` | Opt into Ollama for Copilot parsing and general chat; false uses the fast deterministic helper |
+| `DEBATE_USE_OLLAMA` | `false` | Opt into slower Ollama specialist reviews for Debate; false uses the fast evidence-based fallback |
 | `OLLAMA_TIMEOUT_SECONDS` | `120` | Time to wait for one model reply |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Frontend → backend URL |
 
@@ -287,7 +289,8 @@ uvicorn app.main:app --reload
 
 The Settings page shows whether Ollama is running and the configured model is
 available. Start Ollama or install the model with the command above if needed;
-ClimateVerse does not download models automatically.
+ClimateVerse does not download models automatically. To enable Ollama specifically
+for Copilot, set `COPILOT_USE_OLLAMA=true` in `.env` and restart the backend.
 
 When running with Docker Compose, Ollama still runs on the host. The backend
 container connects through `host.docker.internal:11434` by default, and Compose
@@ -307,7 +310,9 @@ pytest tests/ -v
 
 `tests/test_demo_mode.py` verifies local workflows such as auth, scenarios,
 policy generation/ranking, simulation, disaster simulation, and report
-generation without API keys. Debate specialist reviews need Gemini configured.
+generation without API keys. Debate uses a deterministic evidence review by
+default; set `DEBATE_USE_OLLAMA=true` in `.env` and restart the backend to opt
+into slower local model-backed specialist reviews.
 
 ---
 

@@ -325,21 +325,6 @@ class DebateMessage(Base):
     created_at = Column(DateTime, default=now)
 
 
-class Disaster(Base):
-    __tablename__ = "disasters"
-    id = Column(String, primary_key=True, default=gen_uuid)
-    city_id = Column(String, ForeignKey("cities.id"), nullable=False)
-    disaster_type = Column(String, nullable=False)  # flood, heatwave, wildfire, drought
-    year = Column(Integer, default=2030)
-    severity = Column(Float, default=0.5)
-    affected_population = Column(Integer, default=0)
-    affected_buildings = Column(Integer, default=0)
-    economic_loss_crore = Column(Float, default=0)
-    ai_recommendation = Column(Text, default="")
-    timeline = Column(JSON, default=list)
-    created_at = Column(DateTime, default=now)
-
-
 class EmploymentImpact(Base):
     __tablename__ = "employment_impacts"
     id = Column(String, primary_key=True, default=gen_uuid)

@@ -221,22 +221,6 @@ class DebateRunRequest(BaseModel):
 
 
 # ============================================================
-# DISASTER
-# ============================================================
-
-class DisasterSimulateRequest(BaseModel):
-    city_id: str
-    disaster_type: str
-    year: int = 2030
-    severity: float = 0.5
-
-
-class DisasterPredictRequest(BaseModel):
-    scenario_id: str
-    policy_id: Optional[str] = None
-
-
-# ============================================================
 # EMPLOYMENT
 # ============================================================
 

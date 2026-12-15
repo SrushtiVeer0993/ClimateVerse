@@ -1073,6 +1073,12 @@ def _ollama_enabled() -> bool:
     return bool(ollama_base_url() and ollama_model())
 
 
+def _copilot_ollama_enabled() -> bool:
+    """Copilot planning uses the deterministic helper by default for fast demos."""
+    from app.config import settings
+    return bool(settings.COPILOT_USE_OLLAMA and _ollama_enabled())
+
+
 _gemini_enabled = _ollama_enabled
 
 
@@ -1671,7 +1677,7 @@ FALLBACK_MESSAGE = "The AI service is unavailable. The built-in climate parser w
 
 def answer_general_question(message: str) -> str:
     """Answer ordinary chat without asking the policy extractor to create a plan."""
-    if not _ollama_enabled():
+    if not _copilot_ollama_enabled():
         return "I can answer general climate questions. Tell me what you would like to know."
     prompt = f"""You are the ClimateVerse general chat assistant.
 Answer the user's question in clear, everyday language in 1 to 4 short sentences.
@@ -1742,7 +1748,7 @@ def analyze_message(
         result["message"] = None
         return result
 
-    if not _ollama_enabled():
+    if not _copilot_ollama_enabled():
         result = _deterministic_analysis(parsed)
         result["ai_used"] = False
         result["fallback_used"] = False

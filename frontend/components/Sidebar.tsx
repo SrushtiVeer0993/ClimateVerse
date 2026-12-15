@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard, MessageSquareText, FileSliders, Box,
-  Users2, Columns3, Flame, Briefcase, LineChart, HeartHandshake, FileText, Settings, LogOut, Leaf,
+  Users2, Columns3, Briefcase, LineChart, HeartHandshake, FileText, Settings, LogOut, Leaf,
 } from "lucide-react";
 import { useAppStore } from "@/lib/store";
 import { clsx } from "clsx";
@@ -15,7 +15,6 @@ const NAV = [
   { href: "/digital-twin", label: "3D city", icon: Box },
   { href: "/debate", label: "Expert views", icon: Users2 },
   { href: "/comparison", label: "Compare plans", icon: Columns3 },
-  { href: "/disasters", label: "Emergency risks", icon: Flame },
   { href: "/employment", label: "Jobs and work", icon: Briefcase },
   { href: "/economy", label: "Costs and economy", icon: LineChart },
   { href: "/citizen-impact", label: "Effects on people", icon: HeartHandshake },

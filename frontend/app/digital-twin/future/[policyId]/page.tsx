@@ -145,10 +145,13 @@ export default function FuturePolicyTwinPage() {
   });
 
   const impact = impactQuery.data;
-  const startYear = impact?.start_year ?? 2025;
+  const startYear = impact?.start_year ?? 2026;
   const endYear = impact?.end_year ?? startYear;
   const playbackTargetYear = getPolicyTimelineTarget(startYear, endYear, impact?.deadline ?? null);
-  const timeline = usePolicyTimeline(startYear, playbackTargetYear, policyId);
+  // Open on a representative rollout year so transport policies have a visible
+  // city-scene preview immediately; users can still reset to the baseline year.
+  const previewYear = Math.round((startYear + playbackTargetYear) / 2);
+  const timeline = usePolicyTimeline(startYear, playbackTargetYear, policyId, previewYear);
   const {
     year: selectedYear,
     playing,

@@ -36,6 +36,12 @@ export default function SettingsPage() {
                 {config?.local_model_connected ? `Ready (${config.local_model})` : "Ollama is not ready"}
               </span>
             </div>
+            <div className="flex justify-between">
+              <span className="text-ink-500">Copilot response mode</span>
+              <span className="text-emerald-400">
+                {config?.copilot_ollama_enabled ? "Ollama enabled" : "Fast built-in helper"}
+              </span>
+            </div>
             {!config?.local_model_connected && (
               <p className="text-xs text-ink-500">
                 Start Ollama and install {config?.local_model || "the selected model"} to use AI features.

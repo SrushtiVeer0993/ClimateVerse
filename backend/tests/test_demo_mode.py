@@ -146,19 +146,6 @@ def test_agents_and_debate(client):
     assert len(r2.json()["messages"]) == 11
 
 
-def test_disaster_simulation(client):
-    cities = client.get("/api/cities").json()
-    city_id = cities[0]["id"]
-    for dtype in ["flood", "heatwave", "wildfire", "drought"]:
-        r = client.post("/api/disasters/simulate", json={
-            "city_id": city_id, "disaster_type": dtype, "year": 2035, "severity": 0.6})
-        assert r.status_code == 200
-        data = r.json()
-        assert data["disaster_type"] == dtype
-        assert data["affected_population"] >= 0
-        assert len(data["timeline"]) >= 3
-
-
 def test_employment_economy_citizen(client):
     scenario_id, _ = test_policy_generation_and_ranking(client)
 
@@ -421,22 +408,6 @@ def test_employment_economy_citizen_vary_by_selected_policy(client):
         or cit1["yearly"][-1]["public_acceptance_pct"] != cit2["yearly"][-1]["public_acceptance_pct"]
     )
     assert differs, "employment/economy/citizen impact must vary by selected policy"
-
-
-def test_disaster_prediction_before_recommendation(client):
-    """Disaster workflow must predict risks first (ranked, with reasoning)
-    before the user picks one to simulate and get prevention policies."""
-    scenario_id, policy_id = test_policy_generation_and_ranking(client)
-    r = client.post("/api/disasters/predict", json={"scenario_id": scenario_id, "policy_id": policy_id})
-    assert r.status_code == 200
-    data = r.json()
-    assert len(data["risks"]) == 4
-    for risk in data["risks"]:
-        assert "risk_score" in risk and "risk_level" in risk and "reasoning" in risk
-        assert "preventive_interventions" in risk and len(risk["preventive_interventions"]) > 0
-    # sorted descending by risk_score
-    scores = [r["risk_score"] for r in data["risks"]]
-    assert scores == sorted(scores, reverse=True)
 
 
 def test_reports_csv_and_xlsx_formats(client):

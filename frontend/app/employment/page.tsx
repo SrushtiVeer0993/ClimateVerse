@@ -45,7 +45,7 @@ export default function EmploymentPage() {
               <p className="font-display text-2xl stat-tick">{data.jobs_lost.toLocaleString()}</p>
             </Card>
             <Card className="!p-4">
-              <div className="flex items-center gap-2 mb-1"><TrendingUp className="h-4 w-4 text-emerald-400" /><p className="text-xs text-ink-500">Jobs created</p></div>
+              <div className="flex items-center gap-2 mb-1"><TrendingUp className="h-4 w-4 text-emerald-400" /><p className="text-xs text-ink-500">{data.is_illustrative ? "Indicative jobs created" : "Jobs created"}</p></div>
               <p className="font-display text-2xl stat-tick">{data.jobs_created.toLocaleString()}</p>
             </Card>
             <Card className="!p-4 border border-emerald-500/30">
@@ -64,6 +64,7 @@ export default function EmploymentPage() {
                     <span className="text-signal-coral">-{c.jobs.toLocaleString()}</span>
                   </div>
                 ))}
+                {!data.closures.length && <p className="text-xs text-ink-500">No job losses are modeled for this plan.</p>}
               </div>
             </Card>
             <Card>
@@ -75,12 +76,14 @@ export default function EmploymentPage() {
                     <span className="text-emerald-400">+{e.jobs.toLocaleString()}</span>
                   </div>
                 ))}
+                {!data.expansions.length && <p className="text-xs text-ink-500">No employment estimate is available for the selected interventions.</p>}
               </div>
             </Card>
           </div>
 
           <Card className="mt-5">
-              <p className="text-sm text-ink-300 mb-4">Ways to train for new work</p>
+              <p className="text-sm text-ink-300 mb-1">Illustrative ways to train for new work</p>
+              <p className="text-xs text-ink-500 mb-4">These are general examples, not a training plan derived from this policy.</p>
             <div className="grid sm:grid-cols-3 gap-3">
               {data.skill_transition.map((s: any, i: number) => (
                 <div key={i} className="rounded-xl bg-base-800/50 p-3 text-xs">

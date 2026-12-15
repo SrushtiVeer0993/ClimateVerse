@@ -22,11 +22,13 @@ export function usePolicyTimeline(
   startYear: number,
   targetYear: number,
   policyKey: string,
+  initialYear = startYear,
 ) {
-  const [year, setYear] = useState(startYear);
+  const initial = clampYear(initialYear, startYear, targetYear);
+  const [year, setYear] = useState(initial);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaybackSpeed>(1);
-  const yearRef = useRef(startYear);
+  const yearRef = useRef(initial);
 
   const selectYear = useCallback((requestedYear: number) => {
     const nextYear = clampYear(requestedYear, startYear, targetYear);
@@ -70,10 +72,11 @@ export function usePolicyTimeline(
   }, [selectYear]);
 
   useEffect(() => {
-    yearRef.current = startYear;
-    setYear(startYear);
+    const initial = clampYear(initialYear, startYear, targetYear);
+    yearRef.current = initial;
+    setYear(initial);
     setPlaying(false);
-  }, [policyKey, startYear, targetYear]);
+  }, [initialYear, policyKey, startYear, targetYear]);
 
   useEffect(() => {
     if (!playing || targetYear <= startYear) return;

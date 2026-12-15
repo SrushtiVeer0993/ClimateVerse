@@ -68,6 +68,11 @@ function AgentCard({ r }: { r: DebateAgentResult }) {
             </div>
           ))}
         </div>
+      ) : r.assessment_text ? (
+        <div className="rounded-lg bg-base-800/70 p-3">
+          <p className="mb-1 text-xs text-ink-500">Deterministic evidence summary</p>
+          <p className="text-sm leading-relaxed text-ink-200">{r.assessment_text}</p>
+        </div>
       ) : null}
     </Card>
   );
@@ -100,8 +105,10 @@ export default function DebatePage() {
   const debateMutation = useMutation({
     mutationFn: async (): Promise<{ kind: "v2"; data: DebateResult } | { kind: "legacy"; data: any }> => {
       if (isV2) {
-        // Fresh simulation first (the agents read the simulated timeline), then the debate.
-        await api.post(`/api/policies/v2/${selectedPolicyId}/simulate`, { start_year: 2025, num_years: 10 }, { timeout: 60_000 });
+        // Simulate once when needed; reuse the persisted timeline on repeat reviews.
+        if (!context?.has_simulation) {
+          await api.post(`/api/policies/v2/${selectedPolicyId}/simulate`, { start_year: 2026, num_years: 10 }, { timeout: 60_000 });
+        }
         const { data } = await api.post(`/api/agents/v2/${selectedPolicyId}/analyze`, null, {
           params: { topic: question.trim() || undefined },
           timeout: 300_000,
@@ -220,7 +227,7 @@ export default function DebatePage() {
         </div>
         {debateMutation.isPending && (
           <p role="status" aria-live="polite" className="mt-3 text-xs text-ink-400">
-            Running relevant specialist reviews and preparing a summary · {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")} elapsed. This usually takes under a minute.
+            Preparing the evidence-based review · {Math.floor(elapsedSeconds / 60)}:{String(elapsedSeconds % 60).padStart(2, "0")} elapsed.
           </p>
         )}
 
@@ -255,7 +262,7 @@ export default function DebatePage() {
           ))}
 
           <Stage title="Relevant specialists" subtitle={`${debate.ai.agents_responded} of ${debate.ai.agents_selected} completed their review.`} />
-          {debate.round_1.filter((r) => r.status !== "ok" || !!r.issues?.length).map((r) => <AgentCard key={r.agent_key} r={r} />)}
+          {debate.round_1.filter((r) => r.status !== "ok" || !!r.issues?.length || !!r.assessment_text).map((r) => <AgentCard key={r.agent_key} r={r} />)}
 
           <Stage title="Summary and recommendation" />
           <Card className="border border-emerald-500/30">

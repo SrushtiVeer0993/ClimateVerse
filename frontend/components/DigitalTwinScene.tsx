@@ -1056,6 +1056,56 @@ function mappedRoadRoute(geography: CityGeography, roads: GeographicFeature[]) {
   return { points, lengths, totalLength };
 }
 
+function mappedRoadRoutes(geography: CityGeography, roads: GeographicFeature[]) {
+  return roads
+    .filter((road) => ["primary", "secondary", "tertiary", "residential"].includes(road.tags.highway ?? ""))
+    .flatMap((road) => road.paths)
+    .filter((path) => path.length > 1)
+    .map((path) => {
+      const points = path.map(([latitude, longitude]) => {
+        const [x, z] = project(geography, latitude, longitude);
+        return { x, z, y: terrainHeight(geography, latitude, longitude) };
+      });
+      const lengths: number[] = [];
+      let totalLength = 0;
+      for (let index = 0; index < points.length - 1; index++) {
+        totalLength += Math.hypot(points[index + 1].x - points[index].x, points[index + 1].z - points[index].z);
+        lengths.push(totalLength);
+      }
+      return { points, lengths, totalLength };
+    })
+    .filter((route) => route.totalLength > 0.3)
+    .sort((left, right) => right.totalLength - left.totalLength)
+    .slice(0, 64);
+}
+
+function roadRouteTransform(
+  route: ReturnType<typeof mappedRoadRoutes>[number],
+  distance: number,
+  reverse: boolean,
+): InterventionAssetTransform | null {
+  const boundedDistance = THREE.MathUtils.clamp(distance, 0, route.totalLength);
+  const segment = route.lengths.findIndex((end) => end >= boundedDistance);
+  const segmentIndex = Math.max(0, Math.min(segment < 0 ? route.lengths.length - 1 : segment, route.lengths.length - 1));
+  const segmentStart = segmentIndex === 0 ? 0 : route.lengths[segmentIndex - 1];
+  const segmentEnd = route.lengths[segmentIndex];
+  const fraction = (boundedDistance - segmentStart) / Math.max(1e-6, segmentEnd - segmentStart);
+  const start = route.points[segmentIndex];
+  const end = route.points[segmentIndex + 1];
+  if (!start || !end) return null;
+  const dx = end.x - start.x;
+  const dz = end.z - start.z;
+  return {
+    position: [
+      start.x + dx * fraction,
+      start.y + (end.y - start.y) * fraction + 0.048,
+      start.z + dz * fraction,
+    ],
+    rotation: [0, Math.atan2(dx, dz) + (reverse ? Math.PI : 0), 0],
+    scale: 1,
+  };
+}
+
 function PolicyTransitEvolution({
   geography,
   roads,
@@ -1070,41 +1120,37 @@ function PolicyTransitEvolution({
   onRendererUpdate?: (update: PolicyRendererUpdate) => void;
 }) {
   const [visibleCount, setVisibleCount] = useState(0);
+  const [busTransforms, setBusTransforms] = useState<InterventionAssetTransform[]>([]);
+  const elapsedRef = useRef(0);
+  const frameUpdateRef = useRef(0);
   const invalidate = useThree((state) => state.invalidate);
   const busCapacity = 8;
   const activeBuses = Math.round(busCapacity * progress);
-  const route = useMemo(() => {
-    return mappedRoadRoute(geography, roads);
-  }, [geography, roads]);
-  const busTransforms = useMemo<InterventionAssetTransform[]>(() => {
-    if (route.totalLength <= 0) return [];
-    const transforms: InterventionAssetTransform[] = [];
-    for (let index = 0; index < busCapacity; index++) {
-      const routeFraction = (selectedYear * 0.17 + index / busCapacity) % 1;
-      const distance = route.totalLength * routeFraction;
-      const segment = Math.min(route.lengths.findIndex((end) => end >= distance), route.lengths.length - 1);
-      const segmentIndex = Math.max(0, segment);
-      const segmentStart = segmentIndex === 0 ? 0 : route.lengths[segmentIndex - 1];
-      const segmentEnd = route.lengths[segmentIndex];
-      const fraction = (distance - segmentStart) / Math.max(1e-6, segmentEnd - segmentStart);
-      const start = route.points[segmentIndex];
-      const end = route.points[segmentIndex + 1];
-      if (!start || !end) continue;
-      const dx = end.x - start.x;
-      const dz = end.z - start.z;
-      transforms.push({
-        position: [
-          start.x + dx * fraction,
-          start.y + (end.y - start.y) * fraction + 0.048,
-          start.z + dz * fraction,
-        ],
-        rotation: [0, Math.atan2(dx, dz), 0],
-        scale: 1,
-      });
+  const routes = useMemo(() => mappedRoadRoutes(geography, roads), [geography, roads]);
+  useFrame((_, delta) => {
+    if (activeBuses === 0 || !routes.length) return;
+    elapsedRef.current += delta;
+    frameUpdateRef.current += delta;
+    if (frameUpdateRef.current < 0.08) {
+      invalidate();
+      return;
     }
+    frameUpdateRef.current = 0;
 
-    return transforms;
-  }, [busCapacity, route, selectedYear]);
+    // Each bus follows a different mapped street and reverses at its end. The
+    // route assignment advances over time so the fleet covers the road network.
+    const routeShift = Math.floor(elapsedRef.current / 35);
+    const nextTransforms = Array.from({ length: activeBuses }, (_, index) => {
+      const routeIndex = (Math.floor((index * routes.length) / activeBuses) + routeShift) % routes.length;
+      const route = routes[routeIndex];
+      const cycle = ((elapsedRef.current / 24 + index / activeBuses) % 2 + 2) % 2;
+      const reverse = cycle >= 1;
+      const fraction = reverse ? 2 - cycle : cycle;
+      return roadRouteTransform(route, route.totalLength * fraction, reverse);
+    }).filter((transform): transform is InterventionAssetTransform => transform !== null);
+    setBusTransforms(nextTransforms);
+    invalidate();
+  });
   useEffect(() => {
     const report = (transitionSettled: boolean) => onRendererUpdate?.({
       layerId: "transport_infrastructure",
@@ -1115,11 +1161,12 @@ function PolicyTransitEvolution({
       transitionSettled,
     });
     setVisibleCount(activeBuses);
+    if (activeBuses === 0) setBusTransforms([]);
     invalidate();
     report(true);
   }, [activeBuses, invalidate, onRendererUpdate, progress, selectedYear]);
 
-  if (route.points.length < 2) return null;
+  if (!routes.length) return null;
   return (
     <BusAssetInstances transforms={busTransforms} visibleCount={visibleCount} />
   );

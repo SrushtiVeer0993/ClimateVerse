@@ -4,74 +4,17 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
-from app.disaster_engine import simulate_disaster, predict_disaster_risks
 from app.impact_engine import analyze_employment, analyze_economy, analyze_citizen
 from app.report_engine import build_markdown, save_report, REPORT_TEMPLATES
-from app.simulation import run_full_simulation, BASELINE
-from app.policy_engine import evaluate_policy
+from app.simulation import run_full_simulation
 from app.agents import run_all_agents
 
-disasters_router = APIRouter(prefix="/api/disasters", tags=["disasters"])
 employment_router = APIRouter(prefix="/api/employment", tags=["employment"])
 economy_router = APIRouter(prefix="/api/economy", tags=["economy"])
 citizen_router = APIRouter(prefix="/api/citizen", tags=["citizen"])
 reports_router = APIRouter(prefix="/api/reports", tags=["reports"])
 
 REPORTS_DIR = os.path.join(os.path.dirname(os.path.dirname(__file__)), "generated_reports")
-
-
-@disasters_router.post("/predict")
-def predict(req: schemas.DisasterPredictRequest, db: Session = Depends(get_db)):
-    """Step 1 of the disaster workflow: identify which disaster(s) are most
-    likely if the current trajectory continues without further intervention,
-    before the user picks one to simulate in detail."""
-    scenario = db.query(models.Scenario).filter(models.Scenario.id == req.scenario_id).first()
-    if not scenario:
-        raise HTTPException(status_code=404, detail="Scenario not found")
-
-    interventions = scenario.interventions
-    if req.policy_id:
-        policy = db.query(models.Policy).filter(models.Policy.id == req.policy_id).first()
-        if policy:
-            interventions = policy.interventions
-
-    sim = run_full_simulation(scenario.start_year, scenario.end_year, interventions)
-    latest_year = sim[-1] if sim else {}
-    risks = predict_disaster_risks(latest_year, BASELINE)
-    return {
-        "scenario_id": scenario.id, "policy_id": req.policy_id,
-        "projection_year": latest_year.get("year"), "risks": risks,
-    }
-
-
-@disasters_router.post("/simulate")
-def simulate(req: schemas.DisasterSimulateRequest, db: Session = Depends(get_db)):
-    city = db.query(models.City).filter(models.City.id == req.city_id).first()
-    if not city:
-        raise HTTPException(status_code=404, detail="City not found")
-    buildings_total = db.query(models.Building).filter(models.Building.city_id == req.city_id).count() or 5000
-    result = simulate_disaster(req.disaster_type, req.year, req.severity,
-                                population=city.population, buildings_total=buildings_total)
-    d = models.Disaster(city_id=city.id, disaster_type=result["disaster_type"], year=result["year"],
-                         severity=result["severity"], affected_population=result["affected_population"],
-                         affected_buildings=result["affected_buildings"],
-                         economic_loss_crore=result["economic_loss_crore"],
-                         ai_recommendation=result["ai_recommendation"], timeline=result["timeline"])
-    db.add(d)
-    db.commit()
-    db.refresh(d)
-    result["id"] = d.id
-    return result
-
-
-@disasters_router.get("/city/{city_id}")
-def list_disasters(city_id: str, db: Session = Depends(get_db)):
-    items = db.query(models.Disaster).filter(models.Disaster.city_id == city_id)\
-        .order_by(models.Disaster.created_at.desc()).all()
-    return [{"id": d.id, "disaster_type": d.disaster_type, "year": d.year, "severity": d.severity,
-             "affected_population": d.affected_population, "affected_buildings": d.affected_buildings,
-             "economic_loss_crore": d.economic_loss_crore, "ai_recommendation": d.ai_recommendation,
-             "timeline": d.timeline} for d in items]
 
 
 def _resolve_interventions(db: Session, scenario_id: str = None, policy_id: str = None):
@@ -97,7 +40,32 @@ def _resolve_interventions(db: Session, scenario_id: str = None, policy_id: str 
 @employment_router.post("/analyze")
 def employment_analyze(req: schemas.EmploymentAnalyzeRequest, db: Session = Depends(get_db)):
     interventions, _, scenario = _resolve_interventions(db, req.scenario_id, req.policy_id)
-    result = analyze_employment(req.closures, req.expansions, interventions)
+    policy = db.query(models.Policy).filter(models.Policy.id == req.policy_id).first() if req.policy_id else None
+    if policy and policy.source == "v2":
+        # V2 actions have no validated sector-by-sector jobs model. Use only
+        # the existing, explicitly heuristic spend-scaled bridge estimate.
+        jobs_created = int(policy.jobs_created or 0)
+        if jobs_created <= 0:
+            policy_cost = (policy.candidate_snapshot or {}).get("total_cost_crore", policy.cost_crore) or 0
+            jobs_created = int(round(float(policy_cost) * 8))
+        result = analyze_employment([], [], None)
+        result.update({
+            "closures": [],
+            "expansions": ([{"sector": "Policy implementation (illustrative estimate)", "jobs": jobs_created}]
+                           if jobs_created > 0 else []),
+            "jobs_lost": 0,
+            "jobs_created": jobs_created,
+            "net_employment": jobs_created,
+            "workforce_demand": ({"Policy implementation (illustrative estimate)": jobs_created}
+                                 if jobs_created > 0 else {}),
+            "is_illustrative": True,
+            "employment_note": (
+                "The V2 plan has no validated sector-by-sector jobs model. This jobs-created figure "
+                "is a spend-scaled placeholder, not a forecast; job losses are not modeled."
+            ),
+        })
+    else:
+        result = analyze_employment(req.closures, req.expansions, interventions)
     if req.scenario_id:
         db.add(models.EmploymentImpact(scenario_id=req.scenario_id, sector="City-wide Transition",
                                         jobs_lost=result["jobs_lost"], jobs_created=result["jobs_created"],

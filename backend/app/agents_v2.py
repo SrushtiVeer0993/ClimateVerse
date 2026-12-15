@@ -403,8 +403,8 @@ def run_agent_debate(
 # is allowed to use it.
 #
 # Each debate gets its own DebateState dict (no module-level mutable state).
-# Debate uses only the local Ollama model. Numeric evidence and
-# simulations remain deterministic and are validated before synthesis.
+# Debate uses the fast deterministic evidence review by default; local Ollama
+# reviews are opt-in. Numeric evidence and simulations remain deterministic.
 
 POSITIONS = ("supportive", "concerned", "neutral", "mixed")
 MAX_PARALLEL_LLM = 1
@@ -1303,10 +1303,11 @@ def _llm_json(prompt: str) -> Dict[str, Any]:
 
 
 def _llm_available() -> bool:
-    """Return whether local Ollama settings are present for Debate."""
+    """Only use Debate Ollama when explicitly enabled and configured."""
+    from app.config import settings
     from app.ollama_client import ollama_base_url, ollama_model
 
-    return bool(ollama_base_url() and ollama_model())
+    return bool(settings.DEBATE_USE_OLLAMA and ollama_base_url() and ollama_model())
 
 
 def require_debate_model() -> None:
@@ -1847,6 +1848,22 @@ def _run_round1_agent(state: DebateState, key: str) -> Dict[str, Any]:
             )
             return {**base, "status": "ok", "error": None, "issues": [fallback],
                     "generated_by": "deterministic"}
+    fallback = _deterministic_assessment_fallback(state, key)
+    if fallback:
+        logger.warning(
+            "DEBATE %s | Using a deterministic, evidence-gap assessment for %s after model review failed: %s",
+            state["debate_id"], a["name"], str(last_error or "unknown error")[:180],
+        )
+        return {**base, "status": "ok", "error": None, "issues": [fallback],
+                "generated_by": "deterministic"}
+    evidence_summary = _deterministic_evidence_summary(state, key)
+    if evidence_summary:
+        logger.warning(
+            "DEBATE %s | Using deterministic model evidence for %s because model review failed: %s",
+            state["debate_id"], a["name"], str(last_error or "unknown error")[:180],
+        )
+        return {**base, "status": "ok", "error": None, "issues": [],
+                "assessment_text": evidence_summary, "generated_by": "deterministic"}
     logger.warning("DEBATE %s | Review unavailable for %s after validation retry: %s",
                    state["debate_id"], a["name"], str(last_error or "unknown error")[:180])
     # Keep the reason safe and concise; do not show raw provider responses.
@@ -1895,6 +1912,68 @@ def _deterministic_economy_cost_gap(state: DebateState) -> Optional[Dict[str, An
         "evidence": [],
         "generated_by": "deterministic",
     }
+
+
+def _deterministic_assessment_fallback(state: DebateState, key: str) -> Optional[Dict[str, Any]]:
+    """Give the UI a grounded plan-data check when the model review cannot be used."""
+    pack = state.get("simulation_data", {})
+    facts = pack.get("facts", [])
+    allocations = (state.get("selected_policy") or {}).get("allocations") or []
+    relevant = [
+        fact for fact in facts
+        if fact.get("kind") == "unavailable"
+        and str(fact.get("text", "")).startswith("Not available from the current model for ")
+    ]
+    # Prefer a data gap for an intervention this specialist is assigned to review.
+    ranked = []
+    for fact in relevant:
+        match = re.match(r"Not available from the current model for (.+?):", str(fact.get("text", "")))
+        action_name = (match.group(1) if match else "").lower()
+        for allocation in allocations:
+            intervention_id = str(allocation.get("intervention_id", ""))
+            specialists = INTERVENTION_EXPERTS.get(intervention_id, ())
+            registered_name = str(INTERVENTION_REGISTRY.get(intervention_id, {}).get("name", "")).lower()
+            if key in specialists and registered_name == action_name:
+                ranked.append((specialists.index(key), fact))
+                break
+    if not ranked:
+        return None
+    fact = min(ranked, key=lambda pair: pair[0])[1]
+    match = re.match(r"Not available from the current model for (.+?): (.+)\.$", fact["text"])
+    if not match:
+        return None
+    action, missing_inputs = match.groups()
+    action = _readable(action)
+    issue = {
+        "problem": f"The current model lacks {missing_inputs} for the {action} action.",
+        "impact": f"Without these local inputs, this assessment cannot estimate how the {action} action will perform in the selected city.",
+        "suggested_solution": f"Collect local data on {missing_inputs} for the {action} action and add it to the plan before relying on this estimate.",
+        "evidence_ids": [],
+        "evidence_status": "needs_verification",
+        "validation_status": "UNKNOWN",
+        "evidence": [],
+        "generated_by": "deterministic",
+    }
+    return issue
+
+
+def _deterministic_evidence_summary(state: DebateState, key: str) -> Optional[str]:
+    """Summarize existing model facts when a specialist response cannot be validated."""
+    facts = _view_for(state.get("simulation_data", {}), key)
+    usable = [
+        fact for fact in facts
+        if fact.get("kind") in {"policy_effect", "simulation", "background_trend", "model_logic"}
+        and fact.get("text")
+    ]
+    if not usable:
+        usable = [fact for fact in facts if fact.get("kind") == "policy_input" and fact.get("text")]
+    if not usable:
+        return None
+    details = " ".join(str(fact["text"]).strip() for fact in usable[:3])
+    return (
+        "The AI review could not be validated, so this is a deterministic summary of the available "
+        f"{AGENTS[key]['name'].lower()} evidence: {details}"
+    )
 
 
 def _map_parallel(fn, items: List[Any]) -> List[Any]:
@@ -2072,6 +2151,14 @@ def _issue_summary(issues: List[Dict[str, Any]], reviews_incomplete: bool = Fals
             return "No specific issue was reported by completed specialists, and some relevant reviews were unavailable."
         return "No specific implementation issue was identified by the relevant specialists from the available evidence."
     statuses = {issue.get("evidence_status") for issue in issues}
+    key_findings = []
+    for issue in issues[:3]:
+        agent = issue.get("agent") or "Specialist"
+        key_findings.append(
+            f"{agent}: {issue['problem']} {issue['impact']} Practical step: {issue['suggested_solution']}"
+        )
+    if len(issues) > len(key_findings):
+        key_findings.append(f"{len(issues) - len(key_findings)} additional specialist finding(s) are listed above.")
     limitations = []
     if "planning_assumption" in statuses:
         limitations.append("Planning assumptions need local confirmation.")
@@ -2081,7 +2168,10 @@ def _issue_summary(issues: List[Dict[str, Any]], reviews_incomplete: bool = Fals
         limitations.append("Model-supported findings use estimates, not verified local outcomes.")
     if reviews_incomplete:
         limitations.append("Some relevant specialist reviews were unavailable, so this summary may be incomplete.")
-    return " ".join(limitations) or "Review the specialist findings above before deciding."
+    summary = " ".join(key_findings)
+    if limitations:
+        summary += (" " if summary else "") + "Evidence limits: " + " ".join(limitations)
+    return summary or "Review the specialist findings above before deciding."
 
 
 def _fallback_selection_recommendation(candidate: Dict[str, Any], pack: Dict[str, Any]) -> Dict[str, Any]:
@@ -2274,6 +2364,7 @@ def _compile_debate_graph():
     def assessments(s: DebateGraphState) -> Dict[str, Any]:
         started = time.perf_counter()
         state, plan = s["state"], s["plan"]
+        from app.config import settings
         from app.ollama_client import OllamaError, check_ollama
 
         llm_ok = _llm_available()
@@ -2301,13 +2392,36 @@ def _compile_debate_graph():
                 "Configure a local Ollama URL and model to enable Debate.",
             )
             error = _failure(unavailable_error)
-            rows = [{"agent_key": k, "agent": AGENTS[k]["name"], "icon": AGENTS[k]["icon"],
-                     "focus": AGENTS[k]["focus"], "round": 1, "status": "unavailable",
-                     "error": error,
-                     "issues": []} for k in keys]
-            state["notes"].append(
-                f"Debate AI is unavailable ({error['category']}); specialist assessments were not generated."
-            )
+            rows = []
+            for key in keys:
+                fallback = _deterministic_assessment_fallback(state, key)
+                if not fallback and key == "economy":
+                    fallback = _deterministic_economy_cost_gap(state)
+                base = {"agent_key": key, "agent": AGENTS[key]["name"], "icon": AGENTS[key]["icon"],
+                        "focus": AGENTS[key]["focus"], "round": 1}
+                if fallback:
+                    rows.append({**base, "status": "ok", "error": None, "issues": [fallback],
+                                 "generated_by": "deterministic"})
+                else:
+                    evidence_summary = _deterministic_evidence_summary(state, key)
+                    if evidence_summary:
+                        rows.append({**base, "status": "ok", "error": None, "issues": [],
+                                     "assessment_text": evidence_summary, "generated_by": "deterministic"})
+                    else:
+                        rows.append({**base, "status": "unavailable", "error": error, "issues": []})
+            if any(row["status"] == "ok" for row in rows):
+                if settings.DEBATE_USE_OLLAMA:
+                    state["notes"].append(
+                        "Ollama was unavailable; deterministic plan checks and available model evidence were used instead."
+                    )
+                else:
+                    state["notes"].append(
+                        "Fast deterministic review mode is active. Enable DEBATE_USE_OLLAMA=true to request slower Ollama specialist reviews."
+                    )
+            else:
+                state["notes"].append(
+                    f"Debate AI is unavailable ({error['category']}); the current policy data did not support a deterministic specialist finding."
+                )
         duration = time.perf_counter() - started
         state["stage_durations"]["assessments"] = round(duration, 3)
         logger.info(
@@ -2383,7 +2497,10 @@ def _compile_debate_graph():
             synthesis["selection_recommendation"] = {
                 "verdict": "choose_with_conditions",
                 "reason": {
-                    "text": "Review the specialist findings shown above before deciding whether to proceed.",
+                    "text": (
+                        f"Before proceeding, address this priority finding from {all_issues[0].get('agent', 'the specialists')}: "
+                        f"{all_issues[0]['problem']} Practical step: {all_issues[0]['suggested_solution']}"
+                    ),
                     "evidence_ids": evidence_ids,
                     "type": "inference",
                 },

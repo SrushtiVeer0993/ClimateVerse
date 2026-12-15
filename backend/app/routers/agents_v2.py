@@ -73,9 +73,11 @@ def debate_context(policy_id: str, db: Session = Depends(get_db)) -> Dict[str, A
         raise HTTPException(status_code=404, detail="Policy not found")
     scenario = persistence_v2.get_scenario(db, policy.scenario_id)
     candidate = policy.candidate_snapshot
+    latest_run = persistence_v2.get_latest_simulation_for_policy(db, policy_id)
     return {
         "policy": build_briefing(candidate, _scenario_ctx(scenario, candidate), policy.name),
         "suggested_questions": SUGGESTED_QUESTIONS,
+        "has_simulation": latest_run is not None,
     }
 
 

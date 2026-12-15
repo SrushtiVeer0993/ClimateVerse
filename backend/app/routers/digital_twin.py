@@ -98,7 +98,10 @@ def build_policy_impact_timeline(
     """Run the selected policy and a no-policy baseline through existing engines."""
     from app.climate_knowledge import INDICATOR_REGISTRY
 
-    start_year = int(scenario.start_year or 2025)
+    # The Digital Twin timeline represents the current year onward. Keep
+    # future-start scenarios intact, but do not show historical 2025 as its
+    # first selectable year.
+    start_year = max(2026, int(scenario.start_year or 2025))
     end_year = max(start_year + 1, horizon_year, int(scenario.end_year or horizon_year))
     num_years = end_year - start_year
     legacy = policy.source != "v2"

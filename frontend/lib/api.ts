@@ -472,7 +472,8 @@ export interface DebateAgentResult {
   round: 1 | 2;
   status: "ok" | "unavailable";
   error: { category: string; message: string } | null;
-  generated_by?: "ollama";
+  generated_by?: "ollama" | "deterministic";
+  assessment_text?: string;
   issues?: {
     problem: string;
     impact: string;
@@ -591,4 +592,5 @@ export interface DebateResult {
 export interface DebateContext {
   policy: DebateResult["policy"];
   suggested_questions: string[];
+  has_simulation: boolean;
 }

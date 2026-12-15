@@ -270,15 +270,9 @@ def seed():
                                          electricity_cost_index=y["electricity_cost_index"],
                                          policy_adoption_pct=y["policy_adoption_pct"]))
 
-        # --- Demo disaster record ---
-        db.add(models.Disaster(city_id=city.id, disaster_type="flood", year=2032, severity=0.6,
-                                affected_population=95000, affected_buildings=180,
-                                economic_loss_crore=108, ai_recommendation="Invest in stormwater drainage.",
-                                timeline=["Heavy rainfall begins", "River levels rise", "Roads flood"]))
-
         db.commit()
         print("✅ Seed complete: Pune demo city, scenario, 8 policies, simulation, agents, debate, "
-              "employment/economy/citizen impacts, and 1 demo disaster created.")
+              "employment/economy/citizen impacts created.")
         print(f"Demo login: demo@climateverse.local / ClimateVerse@123")
     except Exception as e:
         db.rollback()

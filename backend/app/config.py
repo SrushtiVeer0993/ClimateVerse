@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     JWT_EXPIRE_MINUTES: int = 60 * 24 * 7
     OLLAMA_BASE_URL: str = "http://localhost:11434"
     OLLAMA_MODEL: str = "qwen2.5:3b"
+    COPILOT_USE_OLLAMA: bool = False
+    DEBATE_USE_OLLAMA: bool = False
     OLLAMA_TIMEOUT_SECONDS: int = 120
     OLLAMA_MAX_ATTEMPTS: int = 2
     OLLAMA_MAX_CONCURRENCY: int = 1
